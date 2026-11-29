@@ -274,11 +274,33 @@ local function CreateNativeEnhancement(nameplate)
     return overlay
 end
 
+-- Keep Blizzard's marker frame in place; relocate only its texture.
+local function LayoutNativeRaidMarker(overlay, unitFrame, useBadge)
+    local mark = unitFrame and unitFrame.RaidTargetFrame
+    if not IsAccessible(mark) or not mark then return end
+    local icon = mark.RaidTargetIcon
+    if not IsAccessible(icon) or not icon then return end
+    if InCombatLockdown() and mark.IsProtected and mark:IsProtected() then return end
+
+    if useBadge then
+        if overlay.movedRaidMarker == icon then return end
+        icon:ClearAllPoints()
+        icon:SetPoint("RIGHT", overlay.level, "LEFT", -4, 0)
+        icon:SetSize(22, 22)
+        overlay.movedRaidMarker = icon
+    elseif overlay.movedRaidMarker == icon then
+        icon:ClearAllPoints()
+        icon:SetAllPoints(mark)
+        overlay.movedRaidMarker = nil
+    end
+end
+
 ResetNativeEnhancement = function(nameplate)
     local overlay = nameplate and nameplate.TinyThreatPlusNativeEnhancement
     if not overlay then return end
     local unitFrame = nameplate.UnitFrame
     local healthBar = unitFrame and unitFrame.healthBar
+    LayoutNativeRaidMarker(overlay, unitFrame, false)
     if unitFrame and unitFrame.selectionHighlight then
         unitFrame.selectionHighlight:SetDesaturated(false)
         unitFrame.selectionHighlight:SetVertexColor(1, 1, 1, 1)
@@ -701,6 +723,7 @@ local function UpdateNativeEnhancement(unit, nameplate)
 
     -- Reuse the exact custom difficulty calculation and HD badge.
     UpdateLevel(overlay, unit)
+    LayoutNativeRaidMarker(overlay, unitFrame, overlay.level:IsShown())
 
     -- Never inspect Blizzard-rendered FontString text on Forever. Instance
     -- nameplates can mark those strings secret even out of combat. The native
