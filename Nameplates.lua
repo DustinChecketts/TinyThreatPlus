@@ -100,10 +100,9 @@ local function UpdateLevel(plate, unit)
             greyLevel = 0
         elseif playerLevel <= 39 then
             greyLevel = playerLevel - math.floor(playerLevel / 10) - 5
-        elseif playerLevel <= 59 then
-            greyLevel = playerLevel - math.floor(playerLevel / 5) - 1
         else
-            greyLevel = playerLevel - 9
+            -- Match MobXPPlus Experience.Grey through Forever's level cap.
+            greyLevel = playerLevel - 1 - math.floor(playerLevel / 5)
         end
 
         if level <= greyLevel then
@@ -111,7 +110,7 @@ local function UpdateLevel(plate, unit)
         elseif difference >= 5 then
             plate.level.text:SetTextColor(1, 0.1, 0.1)
         elseif difference >= 3 then
-            plate.level.text:SetTextColor(1, 0.5, 0)
+            plate.level.text:SetTextColor(1, 0.5, 0.25)
         elseif difference >= -2 then
             plate.level.text:SetTextColor(1, 1, 0)
         else
