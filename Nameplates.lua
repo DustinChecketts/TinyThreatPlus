@@ -415,9 +415,13 @@ local function CanOverrideForeverReactionColor(unit)
     end
     if not UnitReaction then return false end
     local reaction = TTP.Compat.GetAccessibleValue(UnitReaction(unit, "player"))
-    -- Hostile/hated reactions are eligible for threat recoloring. Unfriendly
-    -- and neutral reactions retain their distinct disposition colors.
-    return type(reaction) == "number" and reaction <= 2
+    if type(reaction) ~= "number" or reaction > 4 then return false end
+    if reaction <= 2 then return true end
+
+    -- Neutral/unfriendly mobs become threat-color eligible only when our
+    -- existing engagement-filtered threat data confirms participation.
+    local data = TTP.GetThreatData(unit)
+    return data ~= nil and data.hasThreatData == true
 end
 
 local function GetForeverBaseHealthColor(unit)
@@ -455,10 +459,21 @@ local function GetForeverBaseHealthColor(unit)
     return nil
 end
 
+local function GetForeverThreatBaseColor(unit)
+    local r, g, b = GetForeverBaseHealthColor(unit)
+    -- Engaged neutral/unfriendly enemies use the hostile threat palette,
+    -- not their idle yellow/orange disposition palette.
+    if UnitReaction then
+        local reaction = TTP.Compat.GetAccessibleValue(UnitReaction(unit, "player"))
+        if reaction == 3 or reaction == 4 then return 0.80, 0.10, 0.10 end
+    end
+    return r, g, b
+end
+
 local function GetNativeThreatBarColor(healthBar, state, unit)
     -- Threat colors are based on the unit's current Blizzard relationship
     -- color, never a stale color cached on a recycled nameplate frame.
-    local r, g, b = GetForeverBaseHealthColor(unit)
+    local r, g, b = GetForeverThreatBaseColor(unit)
     if r then
         healthBar.TinyThreatPlusNativeColor = { r, g, b }
     elseif not healthBar.TinyThreatPlusNativeColor then
@@ -516,7 +531,7 @@ local function ApplyForeverProtectedThreatColor(healthBar, unit)
     local isTanking = UnitDetailedThreatSituation("player", unit)
     if not TTP.Compat.IsSecretValue(isTanking) then return false end
 
-    local nr, ng, nb = GetForeverBaseHealthColor(unit)
+    local nr, ng, nb = GetForeverThreatBaseColor(unit)
     local native
     if nr then
         native = { nr, ng, nb }
