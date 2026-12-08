@@ -284,7 +284,7 @@ local function LayoutNativeRaidMarker(overlay, unitFrame, useBadge)
     if useBadge then
         if overlay.movedRaidMarker == icon then return end
         icon:ClearAllPoints()
-        icon:SetPoint("RIGHT", overlay.level, "LEFT", -4, 0)
+        icon:SetPoint("RIGHT", overlay.level, "LEFT", -1, 0)
         icon:SetSize(22, 22)
         overlay.movedRaidMarker = icon
     elseif overlay.movedRaidMarker == icon then
@@ -318,6 +318,9 @@ ResetNativeEnhancement = function(nameplate)
     overlay.counterText:Hide()
     if overlay.priority then overlay.priority:Hide() end
     overlay.stableThreatState = nil
+    overlay.textLayoutKey = nil
+    overlay.geometryKey = nil
+    overlay.auraLayoutKey = nil
     local resetHealth = TTP.GetNameplateHealthBar(nameplate)
     if resetHealth then resetHealth.TinyThreatPlusUnit = nil end
     if overlay.TinyThreatPlusHiddenNativeLevel
@@ -337,6 +340,18 @@ local function GetNativeFont(key)
     return NATIVE_FONTS[key] or STANDARD_TEXT_FONT
 end
 
+-- Forever font strings inherit native nameplate scaling. Preserve modern
+-- rendering without applying a second scale multiplier.
+local function SetForeverFont(fontString, path, size, flags)
+    flags = flags == "" and "SLUG" or flags .. ", SLUG"
+    local currentPath, currentSize, currentFlags = fontString:GetFont()
+    if IsAccessible(currentPath) and IsAccessible(currentSize) and IsAccessible(currentFlags)
+        and currentPath == path and currentSize == size and currentFlags == flags then
+        return
+    end
+    fontString:SetFont(path, size, flags)
+end
+
 local function ApplyNativeTextTreatment(fontString, fontPath, size, treatment, color)
     if not fontString then return end
     local flag = ""
@@ -345,7 +360,7 @@ local function ApplyNativeTextTreatment(fontString, fontPath, size, treatment, c
     elseif treatment == "THICKOUTLINE" then
         flag = "THICKOUTLINE"
     end
-    fontString:SetFont(fontPath or STANDARD_TEXT_FONT, size, flag)
+    SetForeverFont(fontString, fontPath or STANDARD_TEXT_FONT, size, flag)
 
     local c = color or { 0, 0, 0 }
     if treatment == "SHADOW" then
@@ -389,7 +404,6 @@ local function LayoutNativeText(healthBar)
         PixelPoint(healthBar.LeftText, "LEFT", healthBar, "LEFT", 4, 0)
         healthBar.LeftText:SetJustifyH("LEFT")
         ApplyNativeTextTreatment(healthBar.LeftText, healthFont, healthFontSize, healthTreatment, healthColor)
-        healthBar.LeftText:Show()
     end
 
     if healthBar.RightText then
@@ -397,12 +411,9 @@ local function LayoutNativeText(healthBar)
         PixelPoint(healthBar.RightText, "RIGHT", healthBar, "RIGHT", -4, 0)
         healthBar.RightText:SetJustifyH("RIGHT")
         ApplyNativeTextTreatment(healthBar.RightText, healthFont, healthFontSize, healthTreatment, healthColor)
-        healthBar.RightText:Show()
     end
 
-    if healthBar.TextString then
-        healthBar.TextString:Hide()
-    end
+
 end
 
 -- Keep reaction and tap eligibility separate from attackability. A neutral
@@ -619,7 +630,6 @@ local function UpdateNativeEnhancement(unit, nameplate)
         return
     end
 
-    LayoutNativeText(healthBar)
 
     -- Blizzard owns the registered border geometry for every Forever plate
     -- style. TinyThreatPlus only desaturates/tints those native textures.
@@ -662,6 +672,25 @@ local function UpdateNativeEnhancement(unit, nameplate)
     end
 
     local overlay = CreateNativeEnhancement(nameplate)
+    local db = TinyThreatPlusDB
+    local nameColor = db.nativeNameOutlineColor or {}
+    local healthColor = db.nativeHealthOutlineColor or {}
+    local textKey = table.concat({
+        tostring(db.nativeNameFont), tostring(db.nativeNameFontSize), tostring(db.nativeNameOutline),
+        tostring(nameColor[1]), tostring(nameColor[2]), tostring(nameColor[3]),
+        tostring(db.nativeHealthFont), tostring(db.nativeHealthFontSize), tostring(db.nativeHealthOutline),
+        tostring(healthColor[1]), tostring(healthColor[2]), tostring(healthColor[3]),
+    }, ":")
+    if overlay.textLayoutKey ~= textKey or overlay.textHealthBar ~= healthBar
+        or overlay.textName ~= healthBar.unitNameFontString
+        or overlay.textLeft ~= healthBar.LeftText or overlay.textRight ~= healthBar.RightText then
+        LayoutNativeText(healthBar)
+        overlay.textLayoutKey = textKey
+        overlay.textHealthBar = healthBar
+        overlay.textName = healthBar.unitNameFontString
+        overlay.textLeft = healthBar.LeftText
+        overlay.textRight = healthBar.RightText
+    end
 
     local priority = overlay.priority
     if priority then
@@ -718,70 +747,52 @@ local function UpdateNativeEnhancement(unit, nameplate)
         nativeLevelFrame:Hide()
     end
 
-    overlay:ClearAllPoints()
-    PixelPoint(overlay, "BOTTOM", unitFrame, "BOTTOM", 0, 4)
-    PixelSize(overlay, 40, 40)
+    local geometryKey = table.concat({
+        tostring(db.nativeLevelBadgeSize), tostring(db.nativeLevelOffsetX), tostring(db.nativeLevelOffsetY),
+        tostring(db.nativeThreatWidth), tostring(db.nativeThreatHeight),
+        tostring(db.nativeThreatOffsetX), tostring(db.nativeThreatOffsetY),
+        tostring(overlay:GetEffectiveScale()),
+    }, ":")
+    local geometryChanged = overlay.geometryKey ~= geometryKey or overlay.geometryBar ~= healthBar
+    if geometryChanged then
+        overlay:ClearAllPoints()
+        PixelPoint(overlay, "BOTTOM", unitFrame, "BOTTOM", 0, 4)
+        PixelSize(overlay, 40, 40)
 
-    local levelSize = math.max(24, math.min(48,
-        tonumber(TinyThreatPlusDB.nativeLevelBadgeSize) or 34))
-    PixelSize(overlay.level, levelSize, levelSize)
-    overlay.level:ClearAllPoints()
-    local levelX = math.max(-30, math.min(10, tonumber(TinyThreatPlusDB.nativeLevelOffsetX) or -6))
-    local levelY = math.max(-20, math.min(20, tonumber(TinyThreatPlusDB.nativeLevelOffsetY) or 0))
-    PixelPoint(overlay.level, "CENTER", healthBar, "LEFT", levelX, levelY)
-    overlay.level.text:SetFont(
-        STANDARD_TEXT_FONT,
-        math.max(8, math.min(16, tonumber(TinyThreatPlusDB.nativeLevelFontSize) or 10)),
-        ""
-    )
+        local levelSize = math.max(24, math.min(48,
+            tonumber(TinyThreatPlusDB.nativeLevelBadgeSize) or 34))
+        PixelSize(overlay.level, levelSize, levelSize)
+        overlay.level:ClearAllPoints()
+        local levelX = math.max(-30, math.min(10, tonumber(TinyThreatPlusDB.nativeLevelOffsetX) or -6))
+        local levelY = math.max(-20, math.min(20, tonumber(TinyThreatPlusDB.nativeLevelOffsetY) or 0))
+        PixelPoint(overlay.level, "CENTER", healthBar, "LEFT", levelX, levelY)
+        local threatBadgeWidth = math.max(20, math.min(60,
+            tonumber(TinyThreatPlusDB.nativeThreatWidth) or 34))
+        local threatBadgeHeight = math.max(14, math.min(40,
+            tonumber(TinyThreatPlusDB.nativeThreatHeight) or 24))
+        PixelSize(overlay.threatBadge, threatBadgeWidth, threatBadgeHeight)
+        overlay.threatBadge:ClearAllPoints()
+        local threatX = math.max(-10, math.min(40, tonumber(TinyThreatPlusDB.nativeThreatOffsetX) or 22))
+        local threatY = math.max(-20, math.min(20, tonumber(TinyThreatPlusDB.nativeThreatOffsetY) or 0))
+        PixelPoint(overlay.threatBadge, "LEFT", healthBar, "RIGHT", threatX, threatY)
+        overlay.threat:ClearAllPoints()
+        overlay.threat:SetAllPoints(overlay.threatBadge)
+        overlay.geometryKey = geometryKey
+        overlay.geometryBar = healthBar
+    end
 
-    -- Reuse the exact custom difficulty calculation and HD badge.
+    SetForeverFont(overlay.level.text, STANDARD_TEXT_FONT,
+        math.max(8, math.min(16, tonumber(db.nativeLevelFontSize) or 10)), "")
     UpdateLevel(overlay, unit)
     LayoutNativeRaidMarker(overlay, unitFrame, overlay.level:IsShown())
-
-    -- Never inspect Blizzard-rendered FontString text on Forever. Instance
-    -- nameplates can mark those strings secret even out of combat. The native
-    -- level is suppressed through PlayerLevelDiffFrame above; our readout
-    -- remains additive and never reads Blizzard's protected text.
-
-    local threatBadgeWidth = math.max(20, math.min(60,
-        tonumber(TinyThreatPlusDB.nativeThreatWidth) or 34))
-    local threatBadgeHeight = math.max(14, math.min(40,
-        tonumber(TinyThreatPlusDB.nativeThreatHeight) or 24))
-    PixelSize(overlay.threatBadge, threatBadgeWidth, threatBadgeHeight)
-    overlay.threatBadge:ClearAllPoints()
-    local threatX = math.max(-10, math.min(40, tonumber(TinyThreatPlusDB.nativeThreatOffsetX) or 22))
-    local threatY = math.max(-20, math.min(20, tonumber(TinyThreatPlusDB.nativeThreatOffsetY) or 0))
-    PixelPoint(overlay.threatBadge, "LEFT", healthBar, "RIGHT", threatX, threatY)
-    overlay.threat:ClearAllPoints()
-    overlay.threat:SetAllPoints(overlay.threatBadge)
-    overlay.threat:SetFont(
+    SetForeverFont(overlay.leader.name, STANDARD_TEXT_FONT, 10, "OUTLINE")
+    SetForeverFont(overlay.threat,
         STANDARD_TEXT_FONT,
         math.max(8, math.min(16, tonumber(TinyThreatPlusDB.nativeThreatFontSize) or 12)),
         "OUTLINE"
     )
 
     local data = TTP.GetThreatData(unit)
-
-    -- Forever places important debuffs immediately to the right of the native
-    -- health bar. Our threat badge occupies that same lane, so move Blizzard's
-    -- aura container just beyond the complete TinyThreatPlus right-side stack.
-    -- Keep Blizzard as the owner of the aura buttons and their filtering.
-    local auraFrame = unitFrame.AurasFrame
-        or unitFrame.aurasFrame
-        or unitFrame.DebuffFrame
-        or unitFrame.debuffFrame
-        or unitFrame.BuffFrame
-        or unitFrame.buffFrame
-    if auraFrame and auraFrame.ClearAllPoints and auraFrame.SetPoint then
-        -- AurasFrame is a restricted Blizzard region in Forever. Reading its
-        -- geometry (GetPoint/GetNumPoints/GetSize/etc.) taints immediately.
-        -- Treat it as write-only presentation: Blizzard owns its contents and
-        -- lifecycle; TinyThreatPlus only supplies a safe anchor.
-        auraFrame:ClearAllPoints()
-        local auraGap = TinyThreatPlusDB.showTargetCounter and 16 or 4
-        PixelPoint(auraFrame, "LEFT", overlay.threatBadge, "RIGHT", auraGap, 0)
-    end
 
     -- Role-based threat state colors the native Blizzard health bar. The
     -- threshold uses the existing threat-safety slider: tanks are green while
@@ -884,7 +895,7 @@ local function UpdateNativeEnhancement(unit, nameplate)
             overlay.counterText:ClearAllPoints()
             local counterX = count < 10 and -0.5 or 0
             PixelPoint(overlay.counterText, "CENTER", overlay.counterRing, "CENTER", counterX, 0)
-            overlay.counterText:SetFont(STANDARD_TEXT_FONT, count < 10 and 10 or 9, "OUTLINE")
+            SetForeverFont(overlay.counterText, STANDARD_TEXT_FONT, count < 10 and 10 or 9, "OUTLINE")
             overlay.counterText:SetText(count)
             overlay.counterRing:Show()
             overlay.counterText:Show()
@@ -900,6 +911,30 @@ local function UpdateNativeEnhancement(unit, nameplate)
         overlay.counterText:Hide()
     end
 
+    -- Anchor to the actual visible right-side stack, never read restricted
+    -- aura geometry. Extra clearance covers the native badge artwork.
+    local auraFrame = unitFrame.AurasFrame or unitFrame.aurasFrame
+        or unitFrame.DebuffFrame or unitFrame.debuffFrame
+        or unitFrame.BuffFrame or unitFrame.buffFrame
+    if auraFrame and auraFrame.ClearAllPoints and auraFrame.SetPoint then
+        local anchor = healthBar
+        local gap = 6
+        if overlay.counterRing:IsShown() then
+            anchor = overlay.counterRing
+        elseif overlay.threatBadge:IsShown() then
+            anchor = overlay.threatBadge
+            gap = 6 + math.ceil(overlay.threatBadge:GetWidth() / 10)
+        end
+        local auraKey = tostring(gap) .. ":" .. geometryKey
+        if overlay.auraLayoutKey ~= auraKey or overlay.auraAnchor ~= anchor
+            or overlay.auraFrame ~= auraFrame then
+            auraFrame:ClearAllPoints()
+            PixelPoint(auraFrame, "LEFT", anchor, "RIGHT", gap, 0)
+            overlay.auraLayoutKey = auraKey
+            overlay.auraAnchor = anchor
+            overlay.auraFrame = auraFrame
+        end
+    end
     overlay:Show()
 end
 
