@@ -265,7 +265,7 @@ local function CreateNativeEnhancement(nameplate)
     overlay.leader.roleIcon:SetSize(14, 14)
     overlay.leader.name = overlay.leader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     overlay.leader.name:SetFont(STANDARD_TEXT_FONT, 10, "OUTLINE")
-    overlay.leader.name:SetJustifyH("LEFT")
+    overlay.leader.name:SetJustifyH(TinyThreatPlusDB.nativeNameAlignment == "CENTER" and "CENTER" or "LEFT")
     overlay.leader:Hide()
     overlay:Hide()
 
@@ -352,7 +352,7 @@ local function SetForeverFont(fontString, path, size, flags)
     fontString:SetFont(path, size, flags)
 end
 
-local function ApplyNativeTextTreatment(fontString, fontPath, size, treatment, color)
+local function ApplyNativeTextTreatment(fontString, fontPath, size, treatment, color, opacity, offset)
     if not fontString then return end
     local flag = ""
     if treatment == "OUTLINE" then
@@ -364,8 +364,10 @@ local function ApplyNativeTextTreatment(fontString, fontPath, size, treatment, c
 
     local c = color or { 0, 0, 0 }
     if treatment == "SHADOW" then
-        fontString:SetShadowColor(c[1] or 0, c[2] or 0, c[3] or 0, 1)
-        fontString:SetShadowOffset(1, -1)
+        local alpha = math.max(0, math.min(100, tonumber(opacity) or 50)) / 100
+        local distance = math.max(0, math.min(3, tonumber(offset) or 1))
+        fontString:SetShadowColor(c[1] or 0, c[2] or 0, c[3] or 0, alpha)
+        fontString:SetShadowOffset(distance, -distance)
     else
         -- WoW's native OUTLINE flags have a fixed outline color. Clear our
         -- custom shadow so the selected treatment is visually unambiguous.
@@ -390,7 +392,7 @@ local function LayoutNativeText(healthBar)
         PixelPoint(name, "BOTTOMRIGHT", healthBar, "TOPRIGHT", 0, 2)
         name:SetJustifyH("LEFT")
         name:SetJustifyV("BOTTOM")
-        ApplyNativeTextTreatment(name, nameFont, nameSize, nameTreatment, nameColor)
+        ApplyNativeTextTreatment(name, nameFont, nameSize, nameTreatment, nameColor, TinyThreatPlusDB.nativeNameShadowOpacity, TinyThreatPlusDB.nativeNameShadowOffset)
     end
 
     local healthFontSize = math.max(8, math.min(14,
@@ -403,14 +405,14 @@ local function LayoutNativeText(healthBar)
         healthBar.LeftText:ClearAllPoints()
         PixelPoint(healthBar.LeftText, "LEFT", healthBar, "LEFT", 4, 0)
         healthBar.LeftText:SetJustifyH("LEFT")
-        ApplyNativeTextTreatment(healthBar.LeftText, healthFont, healthFontSize, healthTreatment, healthColor)
+        ApplyNativeTextTreatment(healthBar.LeftText, healthFont, healthFontSize, healthTreatment, healthColor, TinyThreatPlusDB.nativeHealthShadowOpacity, TinyThreatPlusDB.nativeHealthShadowOffset)
     end
 
     if healthBar.RightText then
         healthBar.RightText:ClearAllPoints()
         PixelPoint(healthBar.RightText, "RIGHT", healthBar, "RIGHT", -4, 0)
         healthBar.RightText:SetJustifyH("RIGHT")
-        ApplyNativeTextTreatment(healthBar.RightText, healthFont, healthFontSize, healthTreatment, healthColor)
+        ApplyNativeTextTreatment(healthBar.RightText, healthFont, healthFontSize, healthTreatment, healthColor, TinyThreatPlusDB.nativeHealthShadowOpacity, TinyThreatPlusDB.nativeHealthShadowOffset)
     end
 
 
@@ -677,6 +679,8 @@ local function UpdateNativeEnhancement(unit, nameplate)
     local healthColor = db.nativeHealthOutlineColor or {}
     local textKey = table.concat({
         tostring(db.nativeNameFont), tostring(db.nativeNameFontSize), tostring(db.nativeNameOutline),
+        tostring(db.nativeNameAlignment), tostring(db.nativeNameShadowOpacity), tostring(db.nativeNameShadowOffset),
+        tostring(db.nativeHealthShadowOpacity), tostring(db.nativeHealthShadowOffset),
         tostring(nameColor[1]), tostring(nameColor[2]), tostring(nameColor[3]),
         tostring(db.nativeHealthFont), tostring(db.nativeHealthFontSize), tostring(db.nativeHealthOutline),
         tostring(healthColor[1]), tostring(healthColor[2]), tostring(healthColor[3]),
@@ -746,6 +750,12 @@ local function UpdateNativeEnhancement(unit, nameplate)
     if nativeLevelFrame and nativeLevelFrame.Hide then
         nativeLevelFrame:Hide()
     end
+
+    -- Blizzard may reset justification when the target changes. Restore only
+    -- when the native font string actually differs from the chosen alignment.
+    local name = healthBar.unitNameFontString
+    local alignment = db.nativeNameAlignment == "CENTER" and "CENTER" or "LEFT"
+    if name and name:GetJustifyH() ~= alignment then name:SetJustifyH(alignment) end
 
     local geometryKey = table.concat({
         tostring(db.nativeLevelBadgeSize), tostring(db.nativeLevelOffsetX), tostring(db.nativeLevelOffsetY),
