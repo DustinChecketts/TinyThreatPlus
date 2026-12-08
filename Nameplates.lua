@@ -376,7 +376,7 @@ local function ApplyNativeTextTreatment(fontString, fontPath, size, treatment, c
     end
 end
 
-local function LayoutNativeText(healthBar)
+local function LayoutNativeText(healthBar, unitFrame)
     if not healthBar then return end
 
     local nameSize = math.max(8, math.min(16,
@@ -385,12 +385,12 @@ local function LayoutNativeText(healthBar)
     local nameFont = GetNativeFont(TinyThreatPlusDB.nativeNameFont)
     local nameColor = TinyThreatPlusDB.nativeNameOutlineColor or { 0, 0, 0 }
 
-    local name = healthBar.unitNameFontString
+    local name = unitFrame.name or healthBar.unitNameFontString
     if name then
         name:ClearAllPoints()
         PixelPoint(name, "BOTTOMLEFT", healthBar, "TOPLEFT", 0, 2)
         PixelPoint(name, "BOTTOMRIGHT", healthBar, "TOPRIGHT", 0, 2)
-        name:SetJustifyH("LEFT")
+        name:SetJustifyH(TinyThreatPlusDB.nativeNameAlignment == "CENTER" and "CENTER" or "LEFT")
         name:SetJustifyV("BOTTOM")
         ApplyNativeTextTreatment(name, nameFont, nameSize, nameTreatment, nameColor, TinyThreatPlusDB.nativeNameShadowOpacity, TinyThreatPlusDB.nativeNameShadowOffset)
     end
@@ -401,6 +401,12 @@ local function LayoutNativeText(healthBar)
     local healthFont = GetNativeFont(TinyThreatPlusDB.nativeHealthFont)
     local healthColor = TinyThreatPlusDB.nativeHealthOutlineColor or { 0, 0, 0 }
 
+    -- Blizzard chooses which health string is visible. Style every supported
+    -- presentation without changing visibility or the native primary anchor.
+    if healthBar.TextString then
+        ApplyNativeTextTreatment(healthBar.TextString, healthFont, healthFontSize, healthTreatment,
+            healthColor, TinyThreatPlusDB.nativeHealthShadowOpacity, TinyThreatPlusDB.nativeHealthShadowOffset)
+    end
     if healthBar.LeftText then
         healthBar.LeftText:ClearAllPoints()
         PixelPoint(healthBar.LeftText, "LEFT", healthBar, "LEFT", 4, 0)
@@ -686,12 +692,14 @@ local function UpdateNativeEnhancement(unit, nameplate)
         tostring(healthColor[1]), tostring(healthColor[2]), tostring(healthColor[3]),
     }, ":")
     if overlay.textLayoutKey ~= textKey or overlay.textHealthBar ~= healthBar
-        or overlay.textName ~= healthBar.unitNameFontString
+        or overlay.textName ~= (unitFrame.name or healthBar.unitNameFontString)
+        or overlay.textPrimary ~= healthBar.TextString
         or overlay.textLeft ~= healthBar.LeftText or overlay.textRight ~= healthBar.RightText then
-        LayoutNativeText(healthBar)
+        LayoutNativeText(healthBar, unitFrame)
         overlay.textLayoutKey = textKey
         overlay.textHealthBar = healthBar
-        overlay.textName = healthBar.unitNameFontString
+        overlay.textName = unitFrame.name or healthBar.unitNameFontString
+        overlay.textPrimary = healthBar.TextString
         overlay.textLeft = healthBar.LeftText
         overlay.textRight = healthBar.RightText
     end
@@ -753,9 +761,12 @@ local function UpdateNativeEnhancement(unit, nameplate)
 
     -- Blizzard may reset justification when the target changes. Restore only
     -- when the native font string actually differs from the chosen alignment.
-    local name = healthBar.unitNameFontString
+    local name = unitFrame.name or healthBar.unitNameFontString
     local alignment = db.nativeNameAlignment == "CENTER" and "CENTER" or "LEFT"
-    if name and name:GetJustifyH() ~= alignment then name:SetJustifyH(alignment) end
+    if name then
+        local current = name:GetJustifyH()
+        if IsAccessible(current) and current ~= alignment then name:SetJustifyH(alignment) end
+    end
 
     local geometryKey = table.concat({
         tostring(db.nativeLevelBadgeSize), tostring(db.nativeLevelOffsetX), tostring(db.nativeLevelOffsetY),
