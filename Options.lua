@@ -291,11 +291,16 @@ if TTP.Compat.IsForever() then
         { label="Arial Narrow", value="ARIALN" },
     }, "Selects the font used by Blizzard's native enemy-name FontString.")
     MakeSlider("STYLING", "Enemy Name Font Size", "nativeNameFontSize", 8, 16, 1, " px", "Sets enemy-name font size above the health bar.")
+    MakeChoice("STYLING", "Enemy Name Alignment", "nativeNameAlignment", {
+        { label="Left", value="LEFT" }, { label="Center", value="CENTER" },
+    }, "Aligns the enemy name above the health bar.")
     MakeChoice("STYLING", "Enemy Name Edge", "nativeNameOutline", {
         { label="Off", value="NONE" }, { label="Shadow", value="SHADOW" },
         { label="Thin Outline", value="OUTLINE" }, { label="Thick Outline", value="THICKOUTLINE" },
     }, "Selects the enemy-name edge treatment.")
     MakeColorPicker("STYLING", "Enemy Name Shadow Color", "nativeNameOutlineColor", "Sets the shadow color when Enemy Name Edge is Shadow.")
+    MakeSlider("STYLING", "Enemy Name Shadow Opacity", "nativeNameShadowOpacity", 0, 100, 5, "%", "Controls shadow darkness when Shadow is selected.")
+    MakeSlider("STYLING", "Enemy Name Shadow Offset", "nativeNameShadowOffset", 0, 3, 0.5, " px", "Controls shadow displacement when Shadow is selected.")
 
     MakeChoice("STYLING", "Health Text Font", "nativeHealthFont", {
         { label="Friz Quadrata", value="FRIZQT" },
@@ -307,6 +312,8 @@ if TTP.Compat.IsForever() then
         { label="Thin Outline", value="OUTLINE" }, { label="Thick Outline", value="THICKOUTLINE" },
     }, "Selects the health-text edge treatment.")
     MakeColorPicker("STYLING", "Health Text Shadow Color", "nativeHealthOutlineColor", "Sets the shadow color when Health Text Edge is Shadow.")
+    MakeSlider("STYLING", "Health Text Shadow Opacity", "nativeHealthShadowOpacity", 0, 100, 5, "%", "Controls shadow darkness when Shadow is selected.")
+    MakeSlider("STYLING", "Health Text Shadow Offset", "nativeHealthShadowOffset", 0, 3, 0.5, " px", "Controls shadow displacement when Shadow is selected.")
 
     Section("STYLING", "Mob Level")
     MakeSlider("STYLING", "Level Badge Size", "nativeLevelBadgeSize", 24, 48, 2, " px", "Sets mob-level badge size.")
@@ -359,8 +366,8 @@ local PAGE_DEFAULT_KEYS = {
     },
     STYLING = {
         "nativeNameFont", "nativeNameFontSize", "nativeNameOutline",
-        "nativeNameOutlineColor", "nativeHealthFont", "nativeHealthFontSize",
-        "nativeHealthOutline", "nativeHealthOutlineColor",
+        "nativeNameOutlineColor", "nativeNameAlignment", "nativeNameShadowOpacity", "nativeNameShadowOffset", "nativeHealthFont", "nativeHealthFontSize",
+        "nativeHealthOutline", "nativeHealthOutlineColor", "nativeHealthShadowOpacity", "nativeHealthShadowOffset",
         "nativeLevelBadgeSize", "nativeLevelFontSize", "nativeLevelOffsetX",
         "nativeLevelOffsetY", "targetHighlightColor", "targetHighlightOpacity",
         "priorityMarkerColor", "priorityMarkerOpacity", "priorityMarkerWidth",
