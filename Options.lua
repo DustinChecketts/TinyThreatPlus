@@ -210,8 +210,11 @@ local function MakeColorPicker(page, label, key, tooltip)
 
     local swatch = CreateFrame("Button", nil, parent)
     swatch:SetSize(44, 20)
+    swatch:EnableMouse(true)
+    swatch:RegisterForClicks("LeftButtonUp")
     swatch:SetPoint("TOPLEFT", 350, y + 2)
     swatch.texture = swatch:CreateTexture(nil, "ARTWORK")
+    swatch:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     swatch.texture:SetAllPoints()
     swatch.texture:SetTexture("Interface\\Buttons\\WHITE8X8")
     AddTooltip(swatch, label, tooltip)
@@ -239,8 +242,9 @@ local function MakeColorPicker(page, label, key, tooltip)
             end
         end
         if ColorPickerFrame.SetupColorPickerAndShow then
-            ColorPickerFrame:SetupColorPickerAndShow({ r=oldR, g=oldG, b=oldB, swatchFunc=Changed, cancelFunc=Cancelled })
+            ColorPickerFrame:SetupColorPickerAndShow({ r=oldR, g=oldG, b=oldB, hasOpacity=false, swatchFunc=Changed, cancelFunc=Cancelled })
         else
+            ColorPickerFrame.hasOpacity = false
             ColorPickerFrame.previousValues = { oldR, oldG, oldB }
             ColorPickerFrame.func = Changed
             ColorPickerFrame.cancelFunc = Cancelled
