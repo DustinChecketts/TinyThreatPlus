@@ -2138,6 +2138,9 @@ SlashCmdList.TINYTHREATPLUS = function(message)
         TinyThreatPlusDB.diagnostic = nil
         print("TinyThreatPlus diagnostic data cleared.")
         return
+    elseif command == "fontdebug" then
+        if TTP.PrintTypographyDiagnostic then TTP.PrintTypographyDiagnostic() end
+        return
     elseif command == "leveldebug" then
         TTP.PrintLevelColorDiagnostic()
         return
