@@ -366,8 +366,15 @@ local function ApplyNativeTextTreatment(fontString, fontPath, size, treatment, c
     if treatment == "SHADOW" then
         local alpha = math.max(0, math.min(100, tonumber(opacity) or 50)) / 100
         local distance = math.max(0, math.min(3, tonumber(offset) or 1))
-        fontString:SetShadowColor(c[1] or 0, c[2] or 0, c[3] or 0, alpha)
-        fontString:SetShadowOffset(distance, -distance)
+        local r, g, b, a = fontString:GetShadowColor()
+        if not IsAccessible(r) or not IsAccessible(g) or not IsAccessible(b) or not IsAccessible(a)
+            or r ~= (c[1] or 0) or g ~= (c[2] or 0) or b ~= (c[3] or 0) or math.abs(a - alpha) > 0.01 then
+            fontString:SetShadowColor(c[1] or 0, c[2] or 0, c[3] or 0, alpha)
+        end
+        local x, y = fontString:GetShadowOffset()
+        if not IsAccessible(x) or not IsAccessible(y) or x ~= distance or y ~= -distance then
+            fontString:SetShadowOffset(distance, -distance)
+        end
     else
         -- WoW's native OUTLINE flags have a fixed outline color. Clear our
         -- custom shadow so the selected treatment is visually unambiguous.
@@ -376,7 +383,7 @@ local function ApplyNativeTextTreatment(fontString, fontPath, size, treatment, c
     end
 end
 
-local function LayoutNativeText(healthBar, unitFrame)
+local function LayoutNativeText(healthBar, unitFrame, layout)
     if not healthBar then return end
 
     local nameSize = math.max(8, math.min(16,
@@ -387,11 +394,15 @@ local function LayoutNativeText(healthBar, unitFrame)
 
     local name = unitFrame.name or healthBar.unitNameFontString
     if name then
-        name:ClearAllPoints()
-        PixelPoint(name, "BOTTOMLEFT", healthBar, "TOPLEFT", 0, 2)
-        PixelPoint(name, "BOTTOMRIGHT", healthBar, "TOPRIGHT", 0, 2)
-        name:SetJustifyH(TinyThreatPlusDB.nativeNameAlignment == "CENTER" and "CENTER" or "LEFT")
-        name:SetJustifyV("BOTTOM")
+        if layout then
+            name:ClearAllPoints()
+            PixelPoint(name, "BOTTOMLEFT", healthBar, "TOPLEFT", 0, 2)
+            PixelPoint(name, "BOTTOMRIGHT", healthBar, "TOPRIGHT", 0, 2)
+            name:SetJustifyV("BOTTOM")
+        end
+        local alignment = TinyThreatPlusDB.nativeNameAlignment == "CENTER" and "CENTER" or "LEFT"
+        local current = name:GetJustifyH()
+        if IsAccessible(current) and current ~= alignment then name:SetJustifyH(alignment) end
         ApplyNativeTextTreatment(name, nameFont, nameSize, nameTreatment, nameColor, TinyThreatPlusDB.nativeNameShadowOpacity, TinyThreatPlusDB.nativeNameShadowOffset)
     end
 
@@ -408,16 +419,20 @@ local function LayoutNativeText(healthBar, unitFrame)
             healthColor, TinyThreatPlusDB.nativeHealthShadowOpacity, TinyThreatPlusDB.nativeHealthShadowOffset)
     end
     if healthBar.LeftText then
-        healthBar.LeftText:ClearAllPoints()
-        PixelPoint(healthBar.LeftText, "LEFT", healthBar, "LEFT", 4, 0)
-        healthBar.LeftText:SetJustifyH("LEFT")
+        if layout then
+            healthBar.LeftText:ClearAllPoints()
+            PixelPoint(healthBar.LeftText, "LEFT", healthBar, "LEFT", 4, 0)
+            healthBar.LeftText:SetJustifyH("LEFT")
+        end
         ApplyNativeTextTreatment(healthBar.LeftText, healthFont, healthFontSize, healthTreatment, healthColor, TinyThreatPlusDB.nativeHealthShadowOpacity, TinyThreatPlusDB.nativeHealthShadowOffset)
     end
 
     if healthBar.RightText then
-        healthBar.RightText:ClearAllPoints()
-        PixelPoint(healthBar.RightText, "RIGHT", healthBar, "RIGHT", -4, 0)
-        healthBar.RightText:SetJustifyH("RIGHT")
+        if layout then
+            healthBar.RightText:ClearAllPoints()
+            PixelPoint(healthBar.RightText, "RIGHT", healthBar, "RIGHT", -4, 0)
+            healthBar.RightText:SetJustifyH("RIGHT")
+        end
         ApplyNativeTextTreatment(healthBar.RightText, healthFont, healthFontSize, healthTreatment, healthColor, TinyThreatPlusDB.nativeHealthShadowOpacity, TinyThreatPlusDB.nativeHealthShadowOffset)
     end
 
@@ -695,7 +710,7 @@ local function UpdateNativeEnhancement(unit, nameplate)
         or overlay.textName ~= (unitFrame.name or healthBar.unitNameFontString)
         or overlay.textPrimary ~= healthBar.TextString
         or overlay.textLeft ~= healthBar.LeftText or overlay.textRight ~= healthBar.RightText then
-        LayoutNativeText(healthBar, unitFrame)
+        LayoutNativeText(healthBar, unitFrame, true)
         overlay.textLayoutKey = textKey
         overlay.textHealthBar = healthBar
         overlay.textName = unitFrame.name or healthBar.unitNameFontString
@@ -1013,4 +1028,62 @@ function TTP.UpdateNameplate(unit)
     else
         UpdateLegacyNameplate(unit, nameplate)
     end
+end
+
+-- Native name updates can replace the font object or reset justification.
+-- Restrict the hook to active hostile Forever nameplates owned by this addon.
+local function RefreshNativeTypography(frame, layout)
+    if not TinyThreatPlusDB or not TTP.Compat.IsForever() or not frame then return end
+    if frame.IsForbidden and frame:IsForbidden() then return end
+    local unit = frame.unit
+    if not IsAccessible(unit) or type(unit) ~= "string" or not unit:match("^nameplate%d+$") then return end
+    if not TTP.IsHostileNPC(unit) then return end
+    local plate = C_NamePlate.GetNamePlateForUnit(unit)
+    if not plate or plate:IsForbidden() or plate.UnitFrame ~= frame then return end
+    local overlay = plate.TinyThreatPlusNativeEnhancement
+    if not overlay then return end
+    local bar = TTP.GetNameplateHealthBar(plate)
+    if bar then LayoutNativeText(bar, frame, layout) end
+end
+
+if TTP.Compat.IsForever() and hooksecurefunc then
+    if type(CompactUnitFrame_UpdateName) == "function" then
+        hooksecurefunc("CompactUnitFrame_UpdateName", function(frame)
+            RefreshNativeTypography(frame, true)
+        end)
+    end
+    if type(CompactUnitFrame_UpdateHealthText) == "function" then
+        hooksecurefunc("CompactUnitFrame_UpdateHealthText", function(frame)
+            RefreshNativeTypography(frame, false)
+        end)
+    end
+end
+
+function TTP.PrintTypographyDiagnostic()
+    local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit("target")
+    if not plate or plate:IsForbidden() then print("TTP: target a visible enemy nameplate."); return end
+    local frame = plate.UnitFrame
+    local bar = TTP.GetNameplateHealthBar(plate)
+    if not frame or not bar then return end
+    local function safe(v)
+        return IsAccessible(v) and tostring(v) or "unavailable"
+    end
+    local db = TinyThreatPlusDB
+    print("TTP configured name:", db.nativeNameFont, db.nativeNameFontSize, db.nativeNameOutline,
+        db.nativeNameAlignment, db.nativeNameShadowOpacity, db.nativeNameShadowOffset)
+    print("TTP configured health:", db.nativeHealthFont, db.nativeHealthFontSize, db.nativeHealthOutline,
+        db.nativeHealthShadowOpacity, db.nativeHealthShadowOffset)
+    local function describe(label, region)
+        if not region then print("TTP", label, "missing"); return end
+        local path, size, flags = region:GetFont()
+        local r, g, b, a = region:GetShadowColor()
+        local x, y = region:GetShadowOffset()
+        print("TTP", label, safe(path), safe(size), safe(flags), "shown", safe(region:IsShown()),
+            "justify", safe(region:GetJustifyH()), "shadow", safe(r), safe(g), safe(b), safe(a),
+            "offset", safe(x), safe(y))
+    end
+    describe("name", frame.name or bar.unitNameFontString)
+    describe("health", bar.TextString)
+    describe("left", bar.LeftText)
+    describe("right", bar.RightText)
 end
