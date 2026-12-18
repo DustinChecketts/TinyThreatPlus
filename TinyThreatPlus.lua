@@ -49,11 +49,6 @@ TTP.defaults = {
     priorityThreatThreshold = 80,
     priorityMarkerColor = { 0, 0.0627451, 0.3960784 },
     priorityMarkerOpacity = 100,
-    priorityMarkerWidth = 172,
-    priorityMarkerHeight = 20,
-    priorityMarkerThickness = 2,
-    priorityMarkerOffsetX = 0,
-    priorityMarkerOffsetY = 0,
 
     showThreatLeader = true,
     showThreatLeaderClassIcon = false,
@@ -2206,3 +2201,4 @@ SlashCmdList.TINYTHREATPLUS = function(message)
 
     TTP.UpdateAll()
 end
+

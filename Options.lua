@@ -8,6 +8,8 @@ panel.name = PANEL_NAME
 local controls = {}
 local pages = {}
 local tabs = {}
+local tabOrder = {}
+local isForever = TTP.Compat.IsForever()
 local refreshing = false
 local activePage = "GENERAL"
 
@@ -40,12 +42,13 @@ title:SetText("TinyThreatPlus")
 
 local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-subtitle:SetText("Threat-focused nameplates and target-frame information.")
+subtitle:SetText("Customize threat information and nameplates.")
 
 local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 reset:SetSize(110, 22)
 reset:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -24, -18)
 reset:SetText("Page Defaults")
+AddTooltip(reset, "Page Defaults", "Resets only the settings on the current tab.")
 
 local tabBar = CreateFrame("Frame", nil, panel)
 tabBar:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -58)
@@ -54,53 +57,105 @@ tabBar:SetHeight(28)
 
 local function CreatePage(key)
     local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -92)
-    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -28, 8)
+    scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -94)
+    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 12)
 
     local page = CreateFrame("Frame", nil, scroll)
-    page:SetSize(620, 1600)
+    page:SetSize(550, 1)
     scroll:SetScrollChild(page)
+    scroll:HookScript("OnSizeChanged", function(_, width)
+        if width > 0 then page:SetWidth(width) end
+    end)
     scroll:Hide()
-    pages[key] = { scroll = scroll, content = page, nextY = -16 }
-    return pages[key]
+    pages[key] = { scroll = scroll, content = page, nextY = -12, keys = {} }
 end
 
 local function SetPage(key)
     activePage = key
     for pageKey, page in pairs(pages) do
-        if pageKey == key then page.scroll:Show() else page.scroll:Hide() end
+        if pageKey == key then
+            local width = page.scroll:GetWidth()
+            if width > 0 then page.content:SetWidth(width) end
+            page.scroll:Show()
+        else
+            page.scroll:Hide()
+        end
     end
     for tabKey, button in pairs(tabs) do
         button:SetEnabled(tabKey ~= key)
     end
 end
 
-local function MakeTab(key, label, x)
+local function MakeTab(key, label)
     local button = CreateFrame("Button", nil, tabBar, "UIPanelButtonTemplate")
-    button:SetSize(145, 24)
-    button:SetPoint("LEFT", tabBar, "LEFT", x, 0)
+    button:SetHeight(24)
     button:SetText(label)
     button:SetScript("OnClick", function() SetPage(key) end)
     tabs[key] = button
+    tabOrder[#tabOrder + 1] = button
+    CreatePage(key)
 end
 
-MakeTab("GENERAL", "General", 0)
-MakeTab("STYLING", "Styling", 150)
+local function LayoutTabs()
+    local width = tabBar:GetWidth()
+    if width < 100 then return end
+    local gap = 4
+    local tabWidth = (width - gap * (#tabOrder - 1)) / #tabOrder
+    for index, button in ipairs(tabOrder) do
+        button:ClearAllPoints()
+        button:SetWidth(tabWidth)
+        button:SetPoint("LEFT", tabBar, "LEFT", (index - 1) * (tabWidth + gap), 0)
+    end
+end
+
+MakeTab("GENERAL", "General")
+MakeTab("THREAT", "Threat")
+if isForever then
+    MakeTab("NAMEPLATES", "Nameplates")
+    MakeTab("HIGHLIGHTS", "Highlights")
+end
+MakeTab("GROUP", "Group")
+tabBar:SetScript("OnSizeChanged", LayoutTabs)
+LayoutTabs()
 
 local function Section(page, text, description)
     local p = pages[page]
+    if p.nextY < -12 then p.nextY = p.nextY - 12 end
     local header = p.content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    header:SetPoint("TOPLEFT", 24, p.nextY)
+    header:SetPoint("TOPLEFT", 8, p.nextY)
     header:SetText(text)
-    p.nextY = p.nextY - 30
+    p.nextY = p.nextY - 24
+
+    local line = p.content:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("TOPLEFT", 8, p.nextY)
+    line:SetPoint("TOPRIGHT", -8, p.nextY)
+    line:SetHeight(1)
+    line:SetColorTexture(0.7, 0.6, 0.4, 0.25)
+    p.nextY = p.nextY - 12
+
     if description then
         local desc = p.content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        desc:SetPoint("TOPLEFT", 40, p.nextY)
-        desc:SetWidth(510)
+        desc:SetPoint("TOPLEFT", 16, p.nextY)
+        desc:SetPoint("TOPRIGHT", -16, p.nextY)
         desc:SetJustifyH("LEFT")
         desc:SetText(description)
-        p.nextY = p.nextY - 38
+        p.nextY = p.nextY - 36
     end
+end
+
+-- All sliders, choices, and color pickers share one label/control column.
+local CONTROL_X = 220
+local function MakeLabel(parent, y, label)
+    local labelText = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    labelText:SetPoint("TOPLEFT", 16, y)
+    labelText:SetWidth(CONTROL_X - 28)
+    labelText:SetJustifyH("LEFT")
+    labelText:SetText(label)
+end
+
+local function RegisterControl(page, key, control)
+    pages[page].keys[#pages[page].keys + 1] = key
+    controls[#controls + 1] = control
 end
 
 local function NextRow(page, height)
@@ -111,9 +166,9 @@ local function NextRow(page, height)
 end
 
 local function MakeToggle(page, label, key, tooltip)
-    local parent, y = NextRow(page, 34)
+    local parent, y = NextRow(page, 32)
     local check = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
-    check:SetPoint("TOPLEFT", 44, y + 6)
+    check:SetPoint("TOPLEFT", 12, y + 5)
     check.Text:SetText(label)
     check.Text:SetPoint("LEFT", check, "RIGHT", 4, 1)
     AddTooltip(check, label, tooltip)
@@ -123,18 +178,16 @@ local function MakeToggle(page, label, key, tooltip)
         RefreshAddon()
     end)
     check.Refresh = function() check:SetChecked(TinyThreatPlusDB[key] == true) end
-    controls[#controls + 1] = check
+    RegisterControl(page, key, check)
 end
 
 local function MakeSlider(page, label, key, minimum, maximum, step, suffix, tooltip)
-    local parent, y = NextRow(page, 42)
-    local labelText = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    labelText:SetPoint("TOPLEFT", 44, y)
-    labelText:SetText(label)
+    local parent, y = NextRow(page, 36)
+    MakeLabel(parent, y, label)
 
     local slider = CreateFrame("Slider", nil, parent, "OptionsSliderTemplate")
-    slider:SetPoint("TOPLEFT", 255, y + 2)
-    slider:SetWidth(220)
+    slider:SetPoint("TOPLEFT", CONTROL_X, y + 2)
+    slider:SetPoint("TOPRIGHT", -72, y + 2)
     slider:SetMinMaxValues(minimum, maximum)
     slider:SetValueStep(step)
     slider:SetObeyStepOnDrag(true)
@@ -143,12 +196,14 @@ local function MakeSlider(page, label, key, minimum, maximum, step, suffix, tool
     slider.Text:SetText("")
 
     slider.valueText = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    slider.valueText:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+    slider.valueText:SetPoint("LEFT", slider, "RIGHT", 6, 0)
+    slider.valueText:SetWidth(58)
+    slider.valueText:SetJustifyH("RIGHT")
     AddTooltip(slider, label, tooltip)
 
     slider:SetScript("OnValueChanged", function(self, value)
         local rounded = math.floor((value / step) + 0.5) * step
-        self.valueText:SetText(tostring(rounded) .. (suffix or ""))
+        self.valueText:SetText(string.format("%g%s", rounded, suffix or ""))
         if refreshing then return end
         TinyThreatPlusDB[key] = rounded
         RefreshAddon()
@@ -156,27 +211,26 @@ local function MakeSlider(page, label, key, minimum, maximum, step, suffix, tool
     slider.Refresh = function()
         local value = tonumber(TinyThreatPlusDB[key]) or TTP.defaults[key] or minimum
         slider:SetValue(value)
-        slider.valueText:SetText(tostring(value) .. (suffix or ""))
+        slider.valueText:SetText(string.format("%g%s", slider:GetValue(), suffix or ""))
     end
-    controls[#controls + 1] = slider
+    RegisterControl(page, key, slider)
 end
 
 local function MakeChoice(page, label, key, choices, tooltip)
-    local parent, y = NextRow(page, 42)
-    local labelText = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    labelText:SetPoint("TOPLEFT", 44, y)
-    labelText:SetText(label)
+    local parent, y = NextRow(page, 36)
+    MakeLabel(parent, y, label)
 
     local left = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     left:SetSize(24, 22)
-    left:SetPoint("TOPLEFT", 250, y + 4)
+    left:SetPoint("TOPLEFT", CONTROL_X, y + 4)
     left:SetText("<")
     local choice = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    choice:SetSize(190, 22)
-    choice:SetPoint("LEFT", left, "RIGHT", 5, 0)
+    choice:SetHeight(22)
+    choice:SetPoint("LEFT", left, "RIGHT", 4, 0)
     local right = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     right:SetSize(24, 22)
-    right:SetPoint("LEFT", choice, "RIGHT", 5, 0)
+    right:SetPoint("TOPRIGHT", -8, y + 4)
+    choice:SetPoint("RIGHT", right, "LEFT", -4, 0)
     right:SetText(">")
 
     AddTooltip(left, label, tooltip)
@@ -199,23 +253,25 @@ local function MakeChoice(page, label, key, choices, tooltip)
     right:SetScript("OnClick", function() SetIndex(FindIndex() + 1) end)
     choice:SetScript("OnClick", function() SetIndex(FindIndex() + 1) end)
     choice.Refresh = function() choice:SetText(choices[FindIndex()].label) end
-    controls[#controls + 1] = choice
+    RegisterControl(page, key, choice)
 end
 
 local function MakeColorPicker(page, label, key, tooltip)
     local parent, y = NextRow(page, 36)
-    local labelText = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    labelText:SetPoint("TOPLEFT", 44, y)
-    labelText:SetText(label)
+    MakeLabel(parent, y, label)
 
     local swatch = CreateFrame("Button", nil, parent)
-    swatch:SetSize(44, 20)
+    swatch:SetSize(54, 22)
     swatch:EnableMouse(true)
     swatch:RegisterForClicks("LeftButtonUp")
-    swatch:SetPoint("TOPLEFT", 350, y + 2)
+    swatch:SetPoint("TOPLEFT", CONTROL_X, y + 3)
     swatch.texture = swatch:CreateTexture(nil, "ARTWORK")
     swatch:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    swatch.texture:SetAllPoints()
+    local border = swatch:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints()
+    border:SetColorTexture(0.75, 0.75, 0.75, 1)
+    swatch.texture:SetPoint("TOPLEFT", 2, -2)
+    swatch.texture:SetPoint("BOTTOMRIGHT", -2, 2)
     swatch.texture:SetTexture("Interface\\Buttons\\WHITE8X8")
     AddTooltip(swatch, label, tooltip)
 
@@ -256,134 +312,111 @@ local function MakeColorPicker(page, label, key, tooltip)
         local r, g, b = GetColor()
         swatch.texture:SetVertexColor(r, g, b)
     end
-    controls[#controls + 1] = swatch
+    RegisterControl(page, key, swatch)
 end
 
-CreatePage("GENERAL")
-CreatePage("STYLING")
+Section("GENERAL", "Threat Readouts")
+MakeToggle("GENERAL", "Show Threat on Nameplates", "showNameplateThreat", "Shows threat information on hostile nameplates.")
+MakeToggle("GENERAL", "Show Threat on Target Frame", "showTargetFrame", "Shows the threat readout on the target frame.")
+MakeToggle("GENERAL", "Always Show Threat Readouts", "alwaysShowThreatBoxes", "Shows an idle threat readout before active threat information exists.")
 
-Section("GENERAL", "Nameplates", "Turns TinyThreatPlus features on or off while Blizzard retains ownership of the native nameplate.")
-MakeToggle("GENERAL", "Show Threat Readout", "showNameplateThreat", "Shows TinyThreatPlus threat information on hostile nameplates.")
-MakeToggle("GENERAL", "Always Show Threat Readout", "alwaysShowThreatBoxes", "Shows an idle threat readout before active threat information exists.")
+Section("GENERAL", "Threat Behavior")
 MakeToggle("GENERAL", "Use Role-Based Threat Colors", "roleBasedColors", "Colors threat state according to your assigned role.")
-MakeChoice("GENERAL", "Threat Display", "displayMode", {
+
+Section("THREAT", "Display")
+MakeChoice("THREAT", "Threat Display", "displayMode", {
     { label="Value Difference", value="VALUE" },
     { label="Percentage", value="PERCENT" },
-}, "Chooses exact threat difference or percentage display.")
-MakeToggle("GENERAL", "Show Mob Level", "showMobLevel", "Shows the difficulty-colored mob-level badge.")
-MakeToggle("GENERAL", "Highlight Current Target", "showTargetHighlight", "Uses Blizzard's native selected-target border for the current target.")
+}, "Chooses exact threat difference or percentage display when available.")
 
-Section("GENERAL", "Group Threat Information", "Group and raid information. The solo preview is a positioning aid and remains off by default.")
-MakeToggle("GENERAL", "Show Nameplate Target Counter", "showTargetCounter", "Shows how many party or raid members are targeting each hostile nameplate.")
-MakeToggle("GENERAL", "Show Target Frame Target Counter", "showTargetFrameCounter", "Shows how many party or raid members are targeting your current hostile target.")
-MakeToggle("GENERAL", "Show Threat Leader", "showThreatLeader", "Shows the player or pet currently leading threat on your target.")
-MakeToggle("GENERAL", "Show Threat Leader Role", "showThreatLeaderRole", "Shows the threat leader's assigned Tank, Healer, or Damage role when available.")
-MakeToggle("GENERAL", "Preview Group Threat While Solo", "previewGroupThreatSolo", "Testing aid: shows solo placeholder group-threat information for positioning.")
+if isForever then
+    Section("THREAT", "Nameplate Threat Readout")
+    MakeSlider("THREAT", "Width", "nativeThreatWidth", 20, 60, 2, " px", "Sets nameplate threat-readout width.")
+    MakeSlider("THREAT", "Height", "nativeThreatHeight", 14, 40, 2, " px", "Sets nameplate threat-readout height.")
+    MakeSlider("THREAT", "Font Size", "nativeThreatFontSize", 8, 16, 1, " px", "Sets nameplate threat font size.")
+    MakeSlider("THREAT", "X Offset", "nativeThreatOffsetX", -10, 40, 1, " px", "Moves the nameplate threat readout horizontally.")
+    MakeSlider("THREAT", "Y Offset", "nativeThreatOffsetY", -20, 20, 1, " px", "Moves the nameplate threat readout vertically.")
 
-Section("GENERAL", "Target Frame", "Controls TinyThreatPlus information added to Blizzard's target frame.")
-MakeToggle("GENERAL", "Show Target Frame Threat Readout", "showTargetFrame", "Shows the TinyThreatPlus threat readout on the target frame.")
+    Section("THREAT", "Target Frame Threat Readout")
+    MakeSlider("THREAT", "Width", "targetThreatWidth", 28, 64, 2, " px", "Sets target-frame threat-readout width.")
+    MakeSlider("THREAT", "Height", "targetThreatHeight", 16, 28, 2, " px", "Sets target-frame threat-readout height.")
+    MakeSlider("THREAT", "Font Size", "targetThreatFontSize", 8, 16, 1, " px", "Sets target-frame threat font size.")
+    MakeSlider("THREAT", "X Offset", "targetThreatOffsetX", -40, 40, 1, " px", "Moves the target-frame threat readout horizontally.")
+    MakeSlider("THREAT", "Y Offset", "targetThreatOffsetY", -30, 40, 1, " px", "Moves the target-frame threat readout vertically.")
+else
+    Section("THREAT", "Target Frame Threat Readout")
+end
+MakeSlider("THREAT", "Scale", "targetThreatScale", 50, 150, 5, "%", "Scales the target-frame threat readout.")
 
-Section("GENERAL", "Target Priority", "Marks one enemy that deserves attention when fighting multiple targets.")
-MakeToggle("GENERAL", "Enable Target Priority", "showPriorityMarker", "Enables automatic target-priority highlighting.")
-MakeToggle("GENERAL", "Enable Target Priority While Solo", "priorityWhileSolo", "Allows priority logic while solo with an active pet.")
-MakeSlider("GENERAL", "Target Priority Threat Threshold", "priorityThreatThreshold", 0, 100, 5, "%", "Sets the threat safety gate used by Target Priority.")
-
-if TTP.Compat.IsForever() then
-    Section("STYLING", "Nameplate Text", "Adjusts Blizzard's native enemy-name and health text without replacing the underlying plate.")
-    MakeChoice("STYLING", "Enemy Name Font", "nativeNameFont", {
+if isForever then
+    Section("NAMEPLATES", "Enemy Name")
+    MakeChoice("NAMEPLATES", "Font", "nativeNameFont", {
         { label="Friz Quadrata", value="FRIZQT" },
         { label="Arial Narrow", value="ARIALN" },
     }, "Selects the font used by Blizzard's native enemy-name FontString.")
-    MakeSlider("STYLING", "Enemy Name Font Size", "nativeNameFontSize", 8, 16, 1, " px", "Sets enemy-name font size above the health bar.")
-    MakeChoice("STYLING", "Enemy Name Alignment", "nativeNameAlignment", {
+    MakeSlider("NAMEPLATES", "Font Size", "nativeNameFontSize", 8, 16, 1, " px", "Sets enemy-name font size above the health bar.")
+    MakeChoice("NAMEPLATES", "Alignment", "nativeNameAlignment", {
         { label="Left", value="LEFT" }, { label="Center", value="CENTER" },
     }, "Aligns the enemy name above the health bar.")
-    MakeChoice("STYLING", "Enemy Name Edge", "nativeNameOutline", {
+    MakeChoice("NAMEPLATES", "Edge", "nativeNameOutline", {
         { label="Off", value="NONE" }, { label="Shadow", value="SHADOW" },
         { label="Thin Outline", value="OUTLINE" }, { label="Thick Outline", value="THICKOUTLINE" },
     }, "Selects the enemy-name edge treatment.")
-    MakeColorPicker("STYLING", "Enemy Name Shadow Color", "nativeNameOutlineColor", "Sets the shadow color when Enemy Name Edge is Shadow.")
-    MakeSlider("STYLING", "Enemy Name Shadow Opacity", "nativeNameShadowOpacity", 0, 100, 5, "%", "Controls shadow darkness when Shadow is selected.")
-    MakeSlider("STYLING", "Enemy Name Shadow Offset", "nativeNameShadowOffset", 0, 3, 0.5, " px", "Controls shadow displacement when Shadow is selected.")
+    MakeColorPicker("NAMEPLATES", "Shadow Color", "nativeNameOutlineColor", "Sets the shadow color when Enemy Name Edge is Shadow.")
+    MakeSlider("NAMEPLATES", "Shadow Opacity", "nativeNameShadowOpacity", 0, 100, 5, "%", "Controls shadow darkness when Shadow is selected.")
+    MakeSlider("NAMEPLATES", "Shadow Offset", "nativeNameShadowOffset", 0, 3, 0.5, " px", "Controls shadow displacement when Shadow is selected.")
 
-    MakeChoice("STYLING", "Health Text Font", "nativeHealthFont", {
+    Section("NAMEPLATES", "Health Text")
+    MakeChoice("NAMEPLATES", "Font", "nativeHealthFont", {
         { label="Friz Quadrata", value="FRIZQT" },
         { label="Arial Narrow", value="ARIALN" },
     }, "Selects the font used by Blizzard's native health value and percentage.")
-    MakeSlider("STYLING", "Health Text Font Size", "nativeHealthFontSize", 8, 14, 1, " px", "Sets health value and percentage font size.")
-    MakeChoice("STYLING", "Health Text Edge", "nativeHealthOutline", {
+    MakeSlider("NAMEPLATES", "Font Size", "nativeHealthFontSize", 8, 14, 1, " px", "Sets health value and percentage font size.")
+    MakeChoice("NAMEPLATES", "Edge", "nativeHealthOutline", {
         { label="Off", value="NONE" }, { label="Shadow", value="SHADOW" },
         { label="Thin Outline", value="OUTLINE" }, { label="Thick Outline", value="THICKOUTLINE" },
     }, "Selects the health-text edge treatment.")
-    MakeColorPicker("STYLING", "Health Text Shadow Color", "nativeHealthOutlineColor", "Sets the shadow color when Health Text Edge is Shadow.")
-    MakeSlider("STYLING", "Health Text Shadow Opacity", "nativeHealthShadowOpacity", 0, 100, 5, "%", "Controls shadow darkness when Shadow is selected.")
-    MakeSlider("STYLING", "Health Text Shadow Offset", "nativeHealthShadowOffset", 0, 3, 0.5, " px", "Controls shadow displacement when Shadow is selected.")
+    MakeColorPicker("NAMEPLATES", "Shadow Color", "nativeHealthOutlineColor", "Sets the shadow color when Health Text Edge is Shadow.")
+    MakeSlider("NAMEPLATES", "Shadow Opacity", "nativeHealthShadowOpacity", 0, 100, 5, "%", "Controls shadow darkness when Shadow is selected.")
+    MakeSlider("NAMEPLATES", "Shadow Offset", "nativeHealthShadowOffset", 0, 3, 0.5, " px", "Controls shadow displacement when Shadow is selected.")
 
-    Section("STYLING", "Mob Level")
-    MakeSlider("STYLING", "Level Badge Size", "nativeLevelBadgeSize", 24, 48, 2, " px", "Sets mob-level badge size.")
-    MakeSlider("STYLING", "Level Font Size", "nativeLevelFontSize", 8, 16, 1, " px", "Sets mob-level font size.")
-    MakeSlider("STYLING", "Level X Offset", "nativeLevelOffsetX", -30, 10, 1, " px", "Moves the mob-level badge horizontally.")
-    MakeSlider("STYLING", "Level Y Offset", "nativeLevelOffsetY", -20, 20, 1, " px", "Moves the mob-level badge vertically.")
+    Section("NAMEPLATES", "Mob Level")
+    MakeToggle("NAMEPLATES", "Show Mob Level", "showMobLevel", "Shows the difficulty-colored mob-level badge.")
+    MakeSlider("NAMEPLATES", "Badge Size", "nativeLevelBadgeSize", 24, 48, 2, " px", "Sets mob-level badge size.")
+    MakeSlider("NAMEPLATES", "Font Size", "nativeLevelFontSize", 8, 16, 1, " px", "Sets mob-level font size.")
+    MakeSlider("NAMEPLATES", "X Offset", "nativeLevelOffsetX", -30, 10, 1, " px", "Moves the mob-level badge horizontally.")
+    MakeSlider("NAMEPLATES", "Y Offset", "nativeLevelOffsetY", -20, 20, 1, " px", "Moves the mob-level badge vertically.")
 
-    Section("STYLING", "Current Target")
-    MakeColorPicker("STYLING", "Current Target Highlight Color", "targetHighlightColor", "Tints Blizzard's desaturated selected-target border.")
-    MakeSlider("STYLING", "Current Target Highlight Opacity", "targetHighlightOpacity", 10, 100, 5, "%", "Sets current-target highlight opacity.")
+    Section("HIGHLIGHTS", "Current Target")
+    MakeToggle("HIGHLIGHTS", "Highlight Current Target", "showTargetHighlight", "Uses Blizzard's selected-target border for the current target.")
+    MakeColorPicker("HIGHLIGHTS", "Color", "targetHighlightColor", "Tints Blizzard's selected-target border.")
+    MakeSlider("HIGHLIGHTS", "Opacity", "targetHighlightOpacity", 10, 100, 5, "%", "Sets current-target highlight opacity.")
 
-    Section("STYLING", "Target Priority")
-    MakeColorPicker("STYLING", "Target Priority Color", "priorityMarkerColor", "Tints Blizzard's native priority-highlight geometry.")
-    MakeSlider("STYLING", "Target Priority Opacity", "priorityMarkerOpacity", 10, 100, 5, "%", "Sets target-priority highlight opacity.")
-    MakeSlider("STYLING", "Target Priority Width", "priorityMarkerWidth", 100, 240, 1, " px", "Sets the exact width of the target-priority outline.")
-    MakeSlider("STYLING", "Target Priority Height", "priorityMarkerHeight", 10, 40, 1, " px", "Sets the exact height of the target-priority outline.")
-    MakeSlider("STYLING", "Target Priority Thickness", "priorityMarkerThickness", 1, 8, 1, " px", "Sets the pixel thickness of the target-priority outline.")
-    MakeSlider("STYLING", "Target Priority X Offset", "priorityMarkerOffsetX", -40, 40, 1, " px", "Moves the target-priority outline horizontally.")
-    MakeSlider("STYLING", "Target Priority Y Offset", "priorityMarkerOffsetY", -30, 30, 1, " px", "Moves the target-priority outline vertically.")
-
-    Section("STYLING", "Nameplate Threat Readout")
-    MakeSlider("STYLING", "Threat Readout Width", "nativeThreatWidth", 20, 60, 2, " px", "Sets nameplate threat-readout width.")
-    MakeSlider("STYLING", "Threat Readout Height", "nativeThreatHeight", 14, 40, 2, " px", "Sets nameplate threat-readout height.")
-    MakeSlider("STYLING", "Threat Readout Font Size", "nativeThreatFontSize", 8, 16, 1, " px", "Sets nameplate threat font size.")
-    MakeSlider("STYLING", "Threat Readout X Offset", "nativeThreatOffsetX", -10, 40, 1, " px", "Moves the nameplate threat readout horizontally.")
-    MakeSlider("STYLING", "Threat Readout Y Offset", "nativeThreatOffsetY", -20, 20, 1, " px", "Moves the nameplate threat readout vertically.")
-
-    Section("STYLING", "Target Frame Threat Readout")
-    MakeSlider("STYLING", "Target Frame Threat Width", "targetThreatWidth", 28, 64, 2, " px", "Sets target-frame threat-readout width.")
-    MakeSlider("STYLING", "Target Frame Threat Height", "targetThreatHeight", 16, 28, 2, " px", "Sets target-frame threat-readout height.")
-    MakeSlider("STYLING", "Target Frame Threat Font Size", "targetThreatFontSize", 8, 16, 1, " px", "Sets target-frame threat font size.")
-    MakeSlider("STYLING", "Target Frame Threat X Offset", "targetThreatOffsetX", -40, 40, 1, " px", "Moves the target-frame threat readout horizontally.")
-    MakeSlider("STYLING", "Target Frame Threat Y Offset", "targetThreatOffsetY", -30, 40, 1, " px", "Moves the target-frame threat readout vertically.")
-    MakeSlider("STYLING", "Target Frame Threat Scale", "targetThreatScale", 50, 150, 5, "%", "Scales the target-frame TinyThreatPlus threat presentation.")
-
-    Section("STYLING", "Target Frame Target Counter")
-    MakeSlider("STYLING", "Target Counter Size", "targetCounterSize", 14, 32, 2, " px", "Sets target-frame target-counter size.")
-    MakeSlider("STYLING", "Target Counter X Offset", "targetCounterOffsetX", -40, 40, 1, " px", "Moves the target-frame target counter horizontally.")
-    MakeSlider("STYLING", "Target Counter Y Offset", "targetCounterOffsetY", -40, 40, 1, " px", "Moves the target-frame target counter vertically.")
+    Section("HIGHLIGHTS", "Target Priority")
+    MakeToggle("HIGHLIGHTS", "Enable Target Priority", "showPriorityMarker", "Highlights one enemy that deserves attention in multi-target combat.")
+    MakeToggle("HIGHLIGHTS", "Enable Target Priority While Solo", "priorityWhileSolo", "Allows priority logic while solo with an active pet.")
+    MakeSlider("HIGHLIGHTS", "Threat Threshold", "priorityThreatThreshold", 0, 100, 5, "%", "Sets the threat safety gate used by Target Priority.")
+    MakeColorPicker("HIGHLIGHTS", "Color", "priorityMarkerColor", "Tints the native-style priority glow.")
+    MakeSlider("HIGHLIGHTS", "Opacity", "priorityMarkerOpacity", 10, 100, 5, "%", "Sets priority glow opacity.")
 end
 
-local PAGE_DEFAULT_KEYS = {
-    GENERAL = {
-        "showNameplateThreat", "alwaysShowThreatBoxes", "roleBasedColors",
-        "displayMode", "showMobLevel", "showTargetHighlight",
-        "showTargetCounter", "showTargetFrameCounter", "showThreatLeader",
-        "showThreatLeaderRole",
-        "previewGroupThreatSolo", "showTargetFrame", "showPriorityMarker",
-        "priorityWhileSolo", "priorityThreatThreshold",
-    },
-    STYLING = {
-        "nativeNameFont", "nativeNameFontSize", "nativeNameOutline",
-        "nativeNameOutlineColor", "nativeNameAlignment", "nativeNameShadowOpacity", "nativeNameShadowOffset", "nativeHealthFont", "nativeHealthFontSize",
-        "nativeHealthOutline", "nativeHealthOutlineColor", "nativeHealthShadowOpacity", "nativeHealthShadowOffset",
-        "nativeLevelBadgeSize", "nativeLevelFontSize", "nativeLevelOffsetX",
-        "nativeLevelOffsetY", "targetHighlightColor", "targetHighlightOpacity",
-        "priorityMarkerColor", "priorityMarkerOpacity", "priorityMarkerWidth",
-        "priorityMarkerHeight", "priorityMarkerThickness",
-        "priorityMarkerOffsetX", "priorityMarkerOffsetY",
-        "nativeThreatWidth", "nativeThreatHeight", "nativeThreatFontSize",
-        "nativeThreatOffsetX", "nativeThreatOffsetY",
-        "targetThreatWidth", "targetThreatHeight", "targetThreatFontSize",
-        "targetThreatOffsetX", "targetThreatOffsetY", "targetThreatScale",
-        "targetCounterSize", "targetCounterOffsetX", "targetCounterOffsetY",
-    },
-}
+Section("GROUP", "Threat Leader")
+MakeToggle("GROUP", "Show Threat Leader", "showThreatLeader", "Shows the player or pet currently leading threat when available.")
+MakeToggle("GROUP", "Show Threat Leader Role", "showThreatLeaderRole", "Shows the threat leader's assigned Tank, Healer, or Damage role.")
+if not isForever then
+    MakeToggle("GROUP", "Show Threat Leader Class Icon", "showThreatLeaderClassIcon", "Shows the threat leader's class or pet icon on the target frame.")
+    Section("GROUP", "Target Counters")
+    MakeToggle("GROUP", "Show Nameplate Target Counter", "showTargetCounter", "Shows how many party or raid members are targeting each hostile nameplate.")
+    MakeToggle("GROUP", "Show Target Frame Target Counter", "showTargetFrameCounter", "Shows how many party or raid members are targeting your current hostile target.")
+else
+    Section("GROUP", "Target Counters", "Group target counts are unavailable on Forever due to protected unit identity.")
+end
+
+-- Size the scroll child to its actual controls, rather than clipping long
+-- pages or leaving empty scroll space beneath short pages.
+for _, page in pairs(pages) do
+    page.content:SetHeight(-page.nextY + 12)
+end
 
 local function CopyDefault(key)
     local value = TTP.defaults[key]
@@ -397,7 +430,7 @@ end
 
 local function ResetActivePage()
     EnsureCore()
-    for _, key in ipairs(PAGE_DEFAULT_KEYS[activePage] or {}) do
+    for _, key in ipairs(pages[activePage].keys) do
         CopyDefault(key)
     end
     RefreshAddon()
@@ -419,6 +452,7 @@ end)
 
 panel:SetScript("OnShow", function()
     RefreshControls()
+    LayoutTabs()
     if not pages[activePage] then activePage = "GENERAL" end
     SetPage(activePage)
 end)
@@ -444,3 +478,4 @@ SlashCmdList.TINYTHREATPLUSOPTIONS = function()
         print("TinyThreatPlus: unable to open the options panel on this client.")
     end
 end
+

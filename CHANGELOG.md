@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — release candidate polish
+
+- Uses Blizzard’s selected-nameplate artwork for the priority glow, preserving the current-target highlight and independent colors and opacity. The glow automatically follows the nameplate; retired manual box dimensions and offsets are no longer used.
+- Organizes options into focused tabs with page-scoped defaults and content-sized scrolling.
+- Hides unavailable group target-counter controls on Forever; retains supported controls on Classic.
+
 ## 1.3.0-beta1 — WoW Forever public beta
 
 ### WoW Forever
@@ -19,4 +25,3 @@
 
 ### Other clients
 - The shared codebase retains Classic Era and TBC Anniversary support, but this release candidate has not yet been regression-tested on those clients.
-

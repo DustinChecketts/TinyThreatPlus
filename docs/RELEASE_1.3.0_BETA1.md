@@ -9,8 +9,9 @@ This branch is a **candidate only**. Do not merge, tag, dispatch the release wor
 - [ ] Confirm current-target signed threat lead updates during combat.
 - [ ] Confirm non-targeted nameplates never present protected absolute threat as a signed lead.
 - [ ] Confirm Target Priority stays hidden with one engaged mob even if other mobs are visible.
-- [ ] Confirm Target Priority appears with multiple engaged mobs and its width/height/thickness controls work.
+- [ ] Confirm Target Priority uses the same native artwork as the current-target highlight, including when both are active, and its independent color/opacity controls work.
 - [ ] Confirm selected-target highlighting, target-frame threat box, and level badge positioning.
+- [ ] Confirm the options tabs, page-scoped defaults, live updates, and scrolling on all supported clients.
 - [ ] Test party/dungeon tank and DPS situations, nameplate recycling, and combat transitions.
 - [ ] Confirm that group Target Counter is not advertised as working on Forever.
 - [ ] Regression-test Classic Era and TBC Anniversary or explicitly limit initial publication to Forever.
@@ -20,7 +21,7 @@ This branch is a **candidate only**. Do not merge, tag, dispatch the release wor
 
 ## Release mechanism
 
-- Source branch: `release/1.3.0-beta1`
+- Source branch: `forever-release-candidate`
 - Planned version: `1.3.0-beta1`
 - Planned tag: `v1.3.0-beta1`
 - Workflow: `.github/workflows/release.yml`

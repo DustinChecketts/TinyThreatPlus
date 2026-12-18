@@ -244,14 +244,9 @@ local function CreateNativeEnhancement(nameplate)
     overlay.counterText:SetTextColor(1, 1, 1)
     overlay.counterText:Hide()
 
-    -- Target Priority uses an addon-owned four-edge outline so its geometry can
-    -- be tuned exactly without reading or resizing Blizzard restricted regions.
-    overlay.priority = CreateFrame("Frame", nil, overlay)
-    overlay.priority:SetFrameLevel(overlay:GetFrameLevel() + 4)
-    overlay.priority.top = overlay.priority:CreateTexture(nil, "OVERLAY")
-    overlay.priority.bottom = overlay.priority:CreateTexture(nil, "OVERLAY")
-    overlay.priority.left = overlay.priority:CreateTexture(nil, "OVERLAY")
-    overlay.priority.right = overlay.priority:CreateTexture(nil, "OVERLAY")
+    -- Reuse the native selected-border artwork, independently of Blizzard's
+    -- target-only visibility. This adds no replacement health-bar geometry.
+    overlay.priority = overlay:CreateTexture(nil, "ARTWORK")
     overlay.priority:Hide()
 
     -- Group threat leader belongs with the mob it describes, not the target
@@ -294,11 +289,11 @@ local function LayoutNativeRaidMarker(overlay, unitFrame, useBadge)
     end
 end
 
-ResetNativeEnhancement = function(nameplate)
+local function ResetNativeEnhancement(nameplate)
     local overlay = nameplate and nameplate.TinyThreatPlusNativeEnhancement
     if not overlay then return end
     local unitFrame = nameplate.UnitFrame
-    local healthBar = unitFrame and unitFrame.healthBar
+    local healthBar = TTP.GetNameplateHealthBar(nameplate)
     LayoutNativeRaidMarker(overlay, unitFrame, false)
     if unitFrame and unitFrame.selectionHighlight then
         unitFrame.selectionHighlight:SetDesaturated(false)
@@ -317,6 +312,7 @@ ResetNativeEnhancement = function(nameplate)
     overlay.counterRing:Hide()
     overlay.counterText:Hide()
     if overlay.priority then overlay.priority:Hide() end
+    overlay.prioritySource = nil
     overlay.stableThreatState = nil
     overlay.textLayoutKey = nil
     overlay.geometryKey = nil
@@ -638,6 +634,64 @@ local function HookForeverHealthBarColor(healthBar)
     end)
 end
 
+-- Blizzard_NamePlates.xml uses UI-HUD-Nameplates-Selected for selectedBorder.
+-- Prefer the live atlas if it is readable, so other native plate styles can
+-- supply their own art. Never read the native texture's dimensions or points.
+local function UpdatePriorityHighlight(overlay, healthBar, isPriority, isTarget, color, alpha)
+    local priority = overlay.priority
+    local source = healthBar.selectedBorder
+    if not isPriority or not source then
+        priority:Hide()
+        overlay.prioritySource = nil
+        return
+    end
+
+    local atlas = "UI-HUD-Nameplates-Selected"
+    if source.GetAtlas then
+        local ok, liveAtlas = pcall(source.GetAtlas, source)
+        if ok and IsAccessible(liveAtlas) and type(liveAtlas) == "string" and liveAtlas ~= "" then
+            atlas = liveAtlas
+        end
+    end
+    if overlay.priorityAtlas ~= atlas then
+        priority:SetAtlas(atlas, false)
+        priority:SetDesaturated(true)
+        overlay.priorityAtlas = atlas
+    end
+
+    -- Follow the native border's live anchors, including scale/style changes.
+    -- When both indicators apply, expand the blue copy just enough to leave
+    -- the white current-target border visible inside it.
+    local padding = isTarget and 4 or 0
+    if overlay.prioritySource ~= source or overlay.priorityPadding ~= padding then
+        priority:ClearAllPoints()
+        local ok = pcall(function()
+            priority:SetPoint("TOPLEFT", source, "TOPLEFT", -padding, padding)
+            priority:SetPoint("BOTTOMRIGHT", source, "BOTTOMRIGHT", padding, -padding)
+        end)
+        if not ok then
+            -- Some client builds restrict anchoring directly to native art.
+            -- Keep the same atlas and anchor to the exposed health bar instead.
+            priority:ClearAllPoints()
+            local inset = padding + 3
+            ok = pcall(function()
+                priority:SetPoint("TOPLEFT", healthBar, "TOPLEFT", -inset, inset)
+                priority:SetPoint("BOTTOMRIGHT", healthBar, "BOTTOMRIGHT", inset, -inset)
+            end)
+        end
+        overlay.prioritySource = source
+        overlay.priorityPadding = padding
+        overlay.priorityAnchored = ok
+    end
+    if not overlay.priorityAnchored then
+        priority:Hide()
+        return
+    end
+    priority:SetVertexColor(color[1] or 0, color[2] or 0.0627451, color[3] or 0.3960784, 1)
+    priority:SetAlpha(alpha)
+    priority:Show()
+end
+
 local function UpdateNativeEnhancement(unit, nameplate)
     if not TTP.IsHostileNPC(unit) then
         ResetNativeEnhancement(nameplate)
@@ -654,10 +708,8 @@ local function UpdateNativeEnhancement(unit, nameplate)
     end
 
 
-    -- Blizzard owns the registered border geometry for every Forever plate
-    -- style. TinyThreatPlus only desaturates/tints those native textures.
-    -- Priority uses the same geometry, deliberately stronger and navy by
-    -- default, rather than introducing another independently scaled atlas.
+    -- Both indicators use Blizzard's selected-border artwork. Keep current
+    -- target visibility native and render priority independently.
     local isCurrentTarget = TTP.Compat.GetAccessibleValue(UnitIsUnit(unit, "target")) == true
     local isPriority = TinyThreatPlusDB.showPriorityMarker
         and TTP.priorityUnit
@@ -683,8 +735,8 @@ local function UpdateNativeEnhancement(unit, nameplate)
             highlightAlpha
     end
 
-    -- Keep Blizzard's tight selectedBorder exclusively for current-target
-    -- feedback. Priority gets its own precisely-sized outline below.
+    -- Keep Blizzard's selectedBorder exclusively for current-target feedback.
+    -- A separate copy of the native artwork indicates priority.
     if unitFrame.selectionHighlight then
         unitFrame.selectionHighlight:SetAlpha(0)
     end
@@ -719,52 +771,8 @@ local function UpdateNativeEnhancement(unit, nameplate)
         overlay.textRight = healthBar.RightText
     end
 
-    local priority = overlay.priority
-    if priority then
-        if isPriority then
-            local width = math.max(100, math.min(240,
-                tonumber(TinyThreatPlusDB.priorityMarkerWidth) or 172))
-            local height = math.max(10, math.min(40,
-                tonumber(TinyThreatPlusDB.priorityMarkerHeight) or 20))
-            local thickness = math.max(1, math.min(8,
-                tonumber(TinyThreatPlusDB.priorityMarkerThickness) or 2))
-            local offsetX = math.max(-40, math.min(40,
-                tonumber(TinyThreatPlusDB.priorityMarkerOffsetX) or 0))
-            local offsetY = math.max(-30, math.min(30,
-                tonumber(TinyThreatPlusDB.priorityMarkerOffsetY) or 0))
-
-            priority:ClearAllPoints()
-            PixelPoint(priority, "CENTER", healthBar, "CENTER", offsetX, offsetY)
-            PixelSize(priority, width, height)
-
-            local r, g, b = priorityColor[1] or 0,
-                priorityColor[2] or 0.0627451,
-                priorityColor[3] or 0.3960784
-            for _, edge in ipairs({
-                priority.top, priority.bottom, priority.left, priority.right
-            }) do
-                edge:SetColorTexture(r, g, b, priorityAlpha)
-                edge:ClearAllPoints()
-            end
-            priority.top:SetPoint("TOPLEFT")
-            priority.top:SetPoint("TOPRIGHT")
-            priority.top:SetHeight(thickness)
-            priority.bottom:SetPoint("BOTTOMLEFT")
-            priority.bottom:SetPoint("BOTTOMRIGHT")
-            priority.bottom:SetHeight(thickness)
-            priority.left:SetPoint("TOPLEFT", priority.top, "BOTTOMLEFT")
-            priority.left:SetPoint("BOTTOMLEFT", priority.bottom, "TOPLEFT")
-            priority.left:SetWidth(thickness)
-            priority.right:SetPoint("TOPRIGHT", priority.top, "BOTTOMRIGHT")
-            priority.right:SetPoint("BOTTOMRIGHT", priority.bottom, "TOPRIGHT")
-            priority.right:SetWidth(thickness)
-            priority:Show()
-        else
-            priority:Hide()
-        end
-    end
-
-
+    UpdatePriorityHighlight(overlay, healthBar, isPriority,
+        isCurrentTarget and db.showTargetHighlight, priorityColor, priorityAlpha)
 
     -- Forever exposes its right-side level presentation as a stable frame.
     -- Hide the frame itself rather than inspecting its potentially-secret text.
@@ -1017,6 +1025,21 @@ local function UpdateLegacyNameplate(unit, nameplate)
     TTP.UpdateThreatBox(box, 42, 18, 10, text, r, g, b, TTP.GetTargetCounter(unit))
 end
 
+-- NAME_PLATE_UNIT_REMOVED may be followed by recycling the same plate.
+-- Clear only addon-owned presentation; Blizzard owns the native lifecycle.
+function TTP.ClearNameplate(nameplate)
+    if not nameplate or nameplate:IsForbidden() then return end
+    local overlay = nameplate.TinyThreatPlusNativeEnhancement
+    if overlay then
+        overlay.priority:Hide()
+        overlay.prioritySource = nil
+        overlay:Hide()
+    end
+    if nameplate.TinyThreatPlusLegacyThreat then
+        nameplate.TinyThreatPlusLegacyThreat:Hide()
+    end
+end
+
 function TTP.UpdateNameplate(unit)
     if not TTP.Compat.HasNamePlateAPI() then return end
 
@@ -1087,3 +1110,4 @@ function TTP.PrintTypographyDiagnostic()
     describe("left", bar.LeftText)
     describe("right", bar.RightText)
 end
+
